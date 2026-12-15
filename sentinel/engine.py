@@ -17,6 +17,7 @@ import urllib.request
 import numpy as np
 
 from . import sysinfo
+from .config import full_url
 from .mqtt import MqttSender
 from .recorder import Recorder
 from .storage import MediaStore, SpaceMonitor, topic_name
@@ -155,7 +156,7 @@ class Engine:
         with self.lock:
             for sid in list(self.workers):
                 w = self.workers[sid]
-                if sid not in want or self._stream_sig(w.cfg) != self._stream_sig(want[sid]):
+                if sid not in want or self._stream_sig(w.cfg) != self._stream_sig(self._conn_cfg(want[sid])):
                     w.stop()
                     del self.workers[sid]
                     self.live.pop(sid, None)
@@ -164,9 +165,14 @@ class Engine:
                     w.cfg["name"] = want[sid].get("name")
             for sid, s in want.items():
                 if sid not in self.workers:
-                    w = StreamWorker(s, self.log)
+                    w = StreamWorker(self._conn_cfg(s), self.log)
                     self.workers[sid] = w
                     w.start()
+
+    @staticmethod
+    def _conn_cfg(s):
+        """Stream-Einstellungen mit fertiger Adresse (Benutzer/Kennwort eingesetzt) fuer ffmpeg."""
+        return dict(s, url=full_url(s))
 
     @staticmethod
     def _stream_sig(s):
@@ -400,7 +406,7 @@ class Engine:
         codec = (w.probed[0] if getattr(w, "probed", None) else None) or ""
         if not self._space_ok():
             return False
-        ok = self.recorder.start(sc, codec, getattr(w, "proto", "tcp"), os.path.join(self.media.clip_dir, rel), rel,
+        ok = self.recorder.start(self._conn_cfg(sc), codec, getattr(w, "proto", "tcp"), os.path.join(self.media.clip_dir, rel), rel,
                                  eid, self._recording_done, t_event=now)
         if ok:
             self.store.x("UPDATE events SET rec=1 WHERE id=?", (eid,))
@@ -422,7 +428,7 @@ class Engine:
                 continue
             codec = (w.probed[0] if getattr(w, "probed", None) else None) or ""
             try:
-                self.recorder.ensure_ring(sc, codec, getattr(w, "proto", "tcp"))
+                self.recorder.ensure_ring(self._conn_cfg(sc), codec, getattr(w, "proto", "tcp"))
             except Exception as e:
                 self.log("Vorlauf-Puffer: %s" % e)
         for sid in self.recorder.ring_ids():

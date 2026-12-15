@@ -10,7 +10,7 @@ import socketserver
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from .config import normalize_stream
+from .config import full_url, normalize_stream, split_credentials
 from .engine import GRID_H, GRID_W
 
 STATIC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
@@ -47,6 +47,8 @@ class Api:
                 cfg["mqtt"]["password"] = "********"
             for st in cfg["streams"]:
                 st["url"] = mask(st.get("url", ""))
+                if st.get("password"):
+                    st["password"] = "********"
             tg = cfg["storage"].get("target") or {}
             if tg.get("password"):
                 tg["password"] = "********"
@@ -139,6 +141,14 @@ class Api:
             old = next((x for x in e.cfg.get("streams") if x["id"] == body.get("id")), None)
             if old and ("***" in url or not url):
                 url = old.get("url", "")
+            url, u_user, u_pw = split_credentials(url)
+            user = (body.get("user") or "").strip()
+            pw = body.get("password") or ""
+            if pw == "********":
+                pw = (old or {}).get("password", "")
+            if not user and not pw and u_user is not None:
+                user, pw = u_user, u_pw
+            url = full_url(dict(url=url, user=user, password=pw))
             from .streamtest import run_test
             res = run_test(url)
             e.log("Stream-Test %s: %s" % (mask(url), " | ".join(
@@ -152,9 +162,17 @@ class Api:
                 old = next((x for x in e.cfg.get("streams") if x["id"] == sid), None)
                 if url == "********" or (old and "***" in url and url == mask(old.get("url", ""))):
                     url = old["url"] if old else ""
+                # Zugangsdaten: eigene Felder; in der URL eingetragene werden in die Felder uebernommen
+                url, u_user, u_pw = split_credentials(url)
+                user = (s.get("user") or "").strip()[:200]
+                pw = s.get("password") or ""
+                if pw == "********":
+                    pw = (old or {}).get("password", "")
+                if not user and not pw and u_user is not None:
+                    user, pw = u_user, u_pw
                 mk = re.sub(r"[^0-9a-fA-F]", "", s.get("mask") or "")[:GRID_W * GRID_H // 4]
                 lst.append(normalize_stream(dict(
-                    id=sid, name=(s.get("name") or sid).strip()[:60], url=url,
+                    id=sid, name=(s.get("name") or sid).strip()[:60], url=url, user=user, password=pw[:500],
                     enabled=bool(s.get("enabled", True)),
                     analysis="off" if s.get("analysis") == "off" else "motion",
                     motion_pct=_f(s.get("motion_pct"), 0.5, 0.01, 50),

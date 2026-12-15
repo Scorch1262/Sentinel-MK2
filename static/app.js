@@ -445,7 +445,24 @@ function streamEditor(list) {
     if (!list.length) wrap.append(el('div', {class: 'muted small', style: {marginBottom: '10px'}}, 'Noch kein Stream eingetragen.'));
     list.forEach((s, i) => {
       const nm = el('input', {type: 'text', value: s.name || '', placeholder: 'Name (z. B. Einfahrt)'}); nm.oninput = () => s.name = nm.value;
-      const url = el('input', {type: 'text', value: s.url || '', placeholder: 'rtsp://benutzer:passwort@192.168.200.50:554/stream2'}); url.oninput = () => s.url = url.value;
+      const url = el('input', {type: 'text', value: s.url || '', placeholder: 'rtsp://192.168.200.50:554/stream2'}); url.oninput = () => s.url = url.value;
+      const usr = el('input', {type: 'text', value: s.user || '', placeholder: 'Benutzer (falls nötig)', autocomplete: 'off', class: 'cred'}); usr.oninput = () => s.user = usr.value;
+      const pwd = el('input', {type: 'password', value: s.password || '', placeholder: 'Kennwort', autocomplete: 'new-password', class: 'cred'});
+      pwd.oninput = () => s.password = pwd.value;
+      pwd.onfocus = () => { if (pwd.value === '********') { pwd.value = ''; s.password = ''; pwd.dataset.cleared = '1'; } };
+      pwd.onblur = () => { if (pwd.dataset.cleared && !pwd.value) { pwd.value = '********'; s.password = '********'; } delete pwd.dataset.cleared; };
+      const eye = el('button', {class: 'btn-mini', title: 'Kennwort anzeigen/verbergen (ein gespeichertes Kennwort wird nicht angezeigt)', type: 'button'}, '👁');
+      eye.onclick = () => { pwd.type = pwd.type === 'password' ? 'text' : 'password'; };
+      /* Zugangsdaten direkt in der URL (rtsp://benutzer:kennwort@…) in die Felder übernehmen */
+      url.onchange = () => {
+        const m = url.value.trim().match(/^([a-z][a-z0-9+.-]*:\/\/)(.*)@(\[?[a-z0-9.\-:\]]+(?:[\/?#].*)?)$/i);
+        if (!m || /[\/?#]/.test(m[2].split(':')[0])) return;
+        const i = m[2].indexOf(':'), dec = x => { try { return decodeURIComponent(x); } catch (e) { return x; } };
+        const u = dec(i < 0 ? m[2] : m[2].slice(0, i)), p = i < 0 ? '' : dec(m[2].slice(i + 1));
+        if (p === '***') return;
+        s.user = usr.value = u; s.password = pwd.value = p; s.url = url.value = m[1] + m[3];
+        toast('Benutzer und Kennwort aus der URL übernommen');
+      };
       const en = el('input', {type: 'checkbox', checked: s.enabled !== false}); en.onchange = () => s.enabled = en.checked;
       const an = el('select', {title: 'Was in diesem Stream ausgewertet wird'}, el('option', {value: 'motion'}, 'Bewegungserkennung'),
         el('option', {value: 'off'}, 'nur Live-Bild (keine Auswertung)'));
@@ -503,9 +520,9 @@ function streamEditor(list) {
       const tb = el('button', {class: 'btn-mini', title: 'Verbindung, RTSP-Antworten und Empfang über TCP und UDP direkt vom Gerät aus prüfen'}, 'Testen');
       tb.onclick = async () => {
         tb.disabled = true; tb.textContent = 'Teste … (bis 1 Min.)'; res.hidden = false; res.innerHTML = '';
-        res.append(el('div', {class: 'muted small'}, 'Prüfe ' + (s.url || '') + ' …'));
+        res.append(el('div', {class: 'muted small'}, 'Prüfe ' + (s.url || '') + (s.user ? ' als „' + s.user + '“' : '') + ' …'));
         try {
-          const r = await api('/api/streams/test', {body: {id: s.id, url: s.url}});
+          const r = await api('/api/streams/test', {body: {id: s.id, url: s.url, user: s.user, password: s.password}});
           res.innerHTML = '';
           r.steps.forEach(x => res.append(el('div', {class: 'st ' + (x.ok === true ? 'ok' : x.ok === false ? 'bad' : 'info')},
             el('span', {class: 'ic'}, x.ok === true ? '✓' : x.ok === false ? '✕' : 'i'), el('b', null, x.name), el('span', {class: 'd'}, x.detail))));
@@ -525,6 +542,8 @@ function streamEditor(list) {
         el('div', {class: 'r'}, el('span', {class: 'status-dot ' + (st.online ? 'online' : s.id ? '' : 'idle'), id: 'sdot-' + (s.id || 'n' + i)}), nm,
           el('button', {class: 'btn-mini del', onclick: () => { if (confirm('Stream „' + (s.name || '') + '“ entfernen?')) { list.splice(i, 1); draw(); } }}, 'Entfernen')),
         el('div', {class: 'r'}, url, tb),
+        el('div', {class: 'r small'}, el('span', {class: 'muted'}, 'Anmeldung'), usr, pwd, eye,
+          el('span', {class: 'muted', title: 'Sonderzeichen wie @ : / # % im Kennwort sind erlaubt – Sentinel kodiert sie beim Verbinden automatisch.'}, 'Sonderzeichen erlaubt')),
         el('div', {class: 'r small'}, el('label', {class: 'chk'}, en, 'aktiv'), an),
         mrow, rrow,
         el('div', {class: 'r small'},
@@ -549,7 +568,7 @@ async function loadSettings() {
   const se = streamEditor(streams);
   box.append(el('div', {class: 'panel', style: {gridColumn: '1/-1'}}, el('h3', null, 'Streams (Kameras)'), se.wrap,
     el('div', {class: 'actions'},
-      el('button', {class: 'btn btn-ghost', onclick: () => { streams.push({name: 'Kamera ' + (streams.length + 1), url: '', enabled: true, analysis: 'motion', motion_pct: 0.5, motion_level: 18, fps: 3, width: 640, transport: 'auto', record: 'off', record_pre_s: 5}); se.draw(); }}, '+ Stream hinzufügen'),
+      el('button', {class: 'btn btn-ghost', onclick: () => { streams.push({name: 'Kamera ' + (streams.length + 1), url: '', user: '', password: '', enabled: true, analysis: 'motion', motion_pct: 0.5, motion_level: 18, fps: 3, width: 640, transport: 'auto', record: 'off', record_pre_s: 5}); se.draw(); }}, '+ Stream hinzufügen'),
       el('button', {class: 'btn', onclick: async () => {
         try { await api('/api/streams', {body: {streams}}); toast('Streams gespeichert – verbinde …'); S.cfg = await api('/api/config'); setTimeout(loadSettings, 1500); }
         catch (e) { toast(e.message); }

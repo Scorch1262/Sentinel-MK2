@@ -366,3 +366,4 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .mask-grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(32,1fr);grid-template-rows:repeat(18,1fr);cursor:crosshair}
 .mask-grid i{border:1px solid #ffffff14}
 .mask-grid i.on{background:repeating-linear-gradient(45deg,#ff4d4f99 0 3px,#ff4d4f33 3px 7px);border-color:#ff4d4f55}
+.stream-ed input.cred{flex:1 1 180px;min-width:140px;max-width:320px}

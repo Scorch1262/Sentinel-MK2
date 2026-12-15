@@ -22,7 +22,7 @@
 #  Gibt es noch keine config.json, aber ein Sentinel MK1 auf dem Gerät, werden dessen Kameras
 #  (Streams) und MQTT-Zugang übernommen.
 # ============================================================================
-VERSION=1.0.0
+VERSION=1.1.0
 REPO=Scorch1262/Sentinel-MK2
 SERVICE=sentinel2
 PORT=""

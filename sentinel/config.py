@@ -2,13 +2,17 @@
 import copy
 import json
 import os
+import re
 import threading
+from urllib.parse import quote, unquote
 
 CONFIG_VERSION = 1
 
 # Standardwerte je Stream (fehlende Schluessel werden beim Laden ergaenzt)
 STREAM_DEFAULTS = {
     "enabled": True,
+    "user": "",                  # Benutzername der Kamera (wird beim Verbinden in die URL eingesetzt)
+    "password": "",              # Kennwort der Kamera (Sonderzeichen werden automatisch kodiert)
     "analysis": "motion",        # motion = Bewegungserkennung | off = nur Live-Bild
     "motion_pct": 0.5,           # ab so viel % bewegter Bildflaeche gilt es als Bewegung
     "motion_level": 18,          # Grauwert-Unterschied zum Hintergrund, ab dem ein Pixel als bewegt gilt
@@ -60,6 +64,40 @@ def _merge(base, over):
     return out
 
 
+_CRED_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*://)(.*)@(\[?[A-Za-z0-9.\-:\]]+(?:[/?#].*)?)$", re.S)
+
+
+def split_credentials(url):
+    """'rtsp://benutzer:kennwort@host/pfad' -> ('rtsp://host/pfad', benutzer, kennwort).
+
+    Auch unkodierte Sonderzeichen im Kennwort (z. B. @ / : #) werden erkannt: Getrennt wird am
+    letzten '@' vor dem Host. Bereits %-kodierte Angaben werden dekodiert.
+    """
+    url = (url or "").strip()
+    m = _CRED_RE.match(url)
+    if not m:
+        return url, None, None
+    info, host = m.group(2), m.group(3)
+    if "/" in info and not re.search(r"[/?#]", host):
+        return url, None, None              # '@' steht erst im Pfad, keine Zugangsdaten
+    user, _, pw = info.partition(":")
+    if re.search(r"[/?#]", user):
+        return url, None, None              # Benutzername mit / ? # -> eher Pfad als Zugangsdaten
+    return m.group(1) + m.group(3), unquote(user), unquote(pw)
+
+
+def full_url(s):
+    """Adresse zum Verbinden: Benutzer/Kennwort %-kodiert in die URL einsetzen (ffmpeg dekodiert sie wieder)."""
+    url = (s.get("url") or "").strip()
+    user, pw = s.get("user") or "", s.get("password") or ""
+    if not (user or pw) or "://" not in url:
+        return url
+    base, _, _ = split_credentials(url)
+    scheme, rest = base.split("://", 1)
+    cred = quote(user, safe="") + ((":" + quote(pw, safe="")) if pw else "")
+    return "%s://%s@%s" % (scheme, cred, rest)
+
+
 def normalize_stream(s):
     """Stream-Eintrag mit Standardwerten ergaenzen (auch fuer uebernommene MK1-Eintraege)."""
     out = dict(STREAM_DEFAULTS)
@@ -70,6 +108,11 @@ def normalize_stream(s):
         out["record"] = "motion" if out.get("record") == "objects" else "off"
     for k in ("detect", "decoder"):         # MK1-Reste
         out.pop(k, None)
+    # Zugangsdaten aus der URL in eigene Felder uebernehmen (z. B. aus MK1 oder von Hand eingetragen)
+    if not out.get("user") and not out.get("password"):
+        url, user, pw = split_credentials(out.get("url"))
+        if user is not None:
+            out.update(url=url, user=user, password=pw)
     return out
 
 

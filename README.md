@@ -9,13 +9,14 @@ Sentinel MK2 ist die schlanke Fassung von [Sentinel MK1](https://github.com/Scor
 Die KI-Bilderkennung (Objekte, Gesichter, Personen-Wiedererkennung) ist komplett entfernt, die
 Bewegungserkennung, Videoaufnahmen, Speicherorte, MQTT, Alarme und Updates sind geblieben.
 
-**Version: 1.0.0** · Web-Port **8098** · Dienst `sentinel2` · läuft komplett lokal, keine Cloud
+**Version: 1.1.0** · Web-Port **8098** · Dienst `sentinel2` · läuft komplett lokal, keine Cloud
 
 ![Live-Ansicht mit drei Kameras, Bewegung rot umrahmt](docs/vorschau.png)
 
 ## Funktionen
 
-- **Mehrere RTSP-Streams** gleichzeitig (auch HTTP/MJPEG oder Videodateien – alles, was ffmpeg öffnet).
+- **Mehrere RTSP-Streams** gleichzeitig (auch HTTP/MJPEG oder Videodateien – alles, was ffmpeg öffnet),
+  **mit Benutzer und Kennwort** – Sonderzeichen im Kennwort erlaubt.
   Pro Stream einstellbar: Bilder/s, Bildbreite, RTSP über TCP/UDP/automatisch, „nur Keyframes“,
   „Hardware-Dekoder versuchen“. **Testen** prüft eine Kamera direkt vom Gerät aus.
 - **Bewegungserkennung je Stream:** Vergleich mit einem selbst lernenden Hintergrundbild,
@@ -202,6 +203,22 @@ Netzwerkspeicher per **SMB** (Windows, Fritzbox, Synology, QNAP) oder **NFS**, e
 - Unter OpenWrt installiert `install.sh` die nötigen Pakete (`block-mount`, `kmod-usb-storage`,
   `kmod-fs-ext4`, `kmod-fs-exfat`, `kmod-fs-cifs`, `cifsmount`, `lsblk`, `blkid`). Für NFS dort
   zusätzlich `opkg install kmod-fs-nfs nfs-utils`.
+
+## Kameras mit Benutzer und Kennwort
+
+Je Stream gibt es unter **Einstellungen → Streams** die Felder **Anmeldung: Benutzer / Kennwort**.
+Die URL wird dann ohne Zugangsdaten eingetragen, z. B. `rtsp://192.168.200.50:554/stream2`.
+
+- **Sonderzeichen** im Kennwort (`@ : / # % ?` oder Umlaute) sind erlaubt. Sentinel setzt die Zugangsdaten
+  beim Verbinden %-kodiert in die Adresse ein (`rtsp://benutzer:Ge%40heim%231@…`); ffmpeg dekodiert sie
+  wieder und meldet sich per Basic- oder Digest-Anmeldung an der Kamera an.
+- Wer die Zugangsdaten wie gewohnt **in die URL** schreibt (`rtsp://admin:Ge@heim#1@192.168.200.50/…`),
+  bekommt sie beim Verlassen des Feldes automatisch in die beiden Felder übernommen – auch mit
+  unkodierten Sonderzeichen. Von Sentinel MK1 übernommene Kameras werden beim Start ebenso umgestellt.
+- Das Kennwort steht im Klartext nur in `config.json` auf dem Gerät. Oberfläche, API und Protokoll zeigen
+  `********` bzw. `***`. Ein unverändertes Kennwort bleibt beim Speichern erhalten.
+- **Testen** nutzt dieselben Zugangsdaten; `401` heißt Benutzer oder Kennwort falsch.
+- Tipp: in der Kamera einen eigenen Benutzer nur mit Leserechten für Sentinel anlegen.
 
 ## Kamera wird nicht angezeigt
 
